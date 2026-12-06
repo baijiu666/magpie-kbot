@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs"
 import { readAccount } from "./src/account.mjs"
-import { browserLogin } from "./src/browser-login.mjs"
 import { chat, listModels, readUsage } from "./src/harness.mjs"
 import { encodeChunk, encodeDone, errorResponse, jsonCompletion, newCompletionId, sseHeaders } from "./src/protocol.mjs"
+import { basicInfoByTicket, newUtdId } from "./src/uop.mjs"
+import { wsgEncrypt } from "./src/wsg.mjs"
 
 const MANIFEST = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"))
 const PROVIDER = Object.keys(MANIFEST.magpie.providers)[0]
@@ -63,6 +64,7 @@ function authKey(account) {
     kpsWg: account.kpsWg,
     signWg: account.signWg,
     vcode: account.vcode,
+    serviceTicket: account.serviceTicket,
     userDataDir: account.userDataDir,
   })
 }
@@ -156,6 +158,33 @@ async function planOf(account) {
   }
 }
 
+async function completeLogin(serviceTicket, kind) {
+  const utdid = newUtdId()
+  const info = await basicInfoByTicket({ ticket: serviceTicket, utdid })
+  const account = {
+    nickname: info.nickname,
+    userId: info.uid,
+    utdId: wsgEncrypt(utdid),
+    serviceTicket: info.serviceTicket || serviceTicket,
+    kpsWg: "",
+    signWg: "",
+    vcode: "",
+  }
+  return {
+    type: "success",
+    access: authKey(account),
+    refresh: "",
+    expires: 0,
+    accountId: account.nickname || account.userId,
+    uid: account.userId,
+    metadata: { kind, nickname: account.nickname, plan: await planOf(account) },
+  }
+}
+
+function failedLogin(error) {
+  return { type: "failed", error: String(error?.message || error) }
+}
+
 export async function KbotPlugin() {
   const modelCache = new Map()
   const modelsFor = async (account, force = false) => {
@@ -194,22 +223,14 @@ export async function KbotPlugin() {
               url: LOGIN_URL,
               opened: true,
               method: "auto",
-              instructions: "会打开一个浏览器窗口并进入登录页，登录成功后插件自动读取账号并关闭窗口。",
+              instructions: "会打开一个登录页，可用夸克 App 扫码，或用手机号加短信验证码登录。",
               async callback() {
                 try {
-                  const account = await browserLogin(LOGIN_URL)
-                  const key = authKey(account)
-                  return {
-                    type: "success",
-                    access: key,
-                    refresh: "",
-                    expires: 0,
-                    accountId: account.nickname || account.userId,
-                    uid: account.userId,
-                    metadata: { kind: "quark-browser", nickname: account.nickname, plan: await planOf(account) },
-                  }
+                  const { startLoginPage } = await import("./src/login-page.mjs")
+                  const result = await startLoginPage({ open: true })
+                  return await completeLogin(result.serviceTicket, "quark-web")
                 } catch (error) {
-                  return { type: "failed", error: String(error?.message || error) }
+                  return failedLogin(error)
                 }
               },
             }

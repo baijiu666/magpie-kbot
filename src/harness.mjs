@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { HARNESS_CHAT_PATH, HARNESS_MODELS_PATH, signRequest } from "./signer.mjs"
 import { wsgDecrypt, wsgEncrypt } from "./wsg.mjs"
@@ -9,6 +9,18 @@ const WEBSITE = PROVIDER.website.replace(/\/+$/, "")
 const HARNESS_ORIGIN = new URL(PROVIDER.api).origin
 const MEMBER_ORIGIN = PROVIDER.memberApi.replace(/\/+$/, "")
 const BIZ_ID = "ai_browser"
+
+export function wgOf(account) {
+  if (!account.serviceTicket || !account.userId) {
+    return { kpsWg: account.kpsWg, signWg: account.signWg, vcode: account.vcode }
+  }
+  const nickname = account.nickname ?? ""
+  const vcode = String(Date.now())
+  const kpsWg = wsgEncrypt(`token=${account.serviceTicket}&uid=${account.userId}&nickname=${nickname}`)
+  const source = `${vcode.slice(0, 5)}${account.serviceTicket}${account.userId}${nickname}${vcode.slice(-1)}`
+  const signWg = wsgEncrypt(createHash("md5").update(source, "utf8").digest("hex").toUpperCase())
+  return { kpsWg, signWg, vcode }
+}
 
 function accountQuery(account, requestId) {
   return new URLSearchParams({
@@ -36,14 +48,15 @@ function accountQuery(account, requestId) {
 }
 
 function signedHeaders(account, { sign, timestamp, accept }) {
+  const wg = wgOf(account)
   return {
     accept,
     "content-type": "application/json",
     authorization: "Bearer no-auth",
     "user-agent": "OpenAI/JS 6.26.0",
-    "x-u-kps-wg": account.kpsWg,
-    "x-u-sign-wg": account.signWg,
-    "x-u-vcode": account.vcode,
+    "x-u-kps-wg": wg.kpsWg,
+    "x-u-sign-wg": wg.signWg,
+    "x-u-vcode": wg.vcode,
     "x-ai-ts": timestamp,
     "x-ai-sign": sign,
   }
@@ -150,11 +163,12 @@ export async function chat(account, { model, messages, onDelta, signal, extra = 
 }
 
 export async function readUsage(account) {
+  const wg = wgOf(account)
   const query = new URLSearchParams({
     fr: "win",
-    kps_wg: account.kpsWg,
-    sign_wg: account.signWg,
-    vcode: account.vcode,
+    kps_wg: wg.kpsWg,
+    sign_wg: wg.signWg,
+    vcode: wg.vcode,
     uc_param_str: "utmtpcsnnnvebipfdnprfrtqla",
     pr: "ucpro",
     ve: "7.6.0.1089",

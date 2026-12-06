@@ -1,7 +1,7 @@
 {
   "name": "magpie-kbot",
-  "version": "0.1.1",
-  "description": "Magpie provider for Quark Kbot over pure HTTP: local Quark profile import, signed harness chat, model catalog and credit usage.",
+  "version": "0.2.0",
+  "description": "Magpie provider for Quark Kbot over pure HTTP: QR sign-in, local Quark profile import, signed harness chat, model catalog and credit usage.",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",

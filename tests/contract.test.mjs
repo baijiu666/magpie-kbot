@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 
 import { KbotPlugin } from "../index.mjs"
+import { uopSign } from "../src/signer.mjs"
 
 const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"))
 const provider = manifest.magpie.providers[Object.keys(manifest.magpie.providers)[0]]
@@ -24,9 +25,25 @@ test("登录方式与渠道能力一致，label 不含厂商浏览器名", async
   const labels = plugin.auth.methods.map((method) => method.label)
   assert.deepEqual(labels, ["浏览器登录", "从本机导入"])
   for (const label of labels) assert.equal(/夸克|Quark/i.test(label), false)
+  for (const method of plugin.auth.methods) {
+    assert.ok(["api", "oauth"].includes(method.type))
+    assert.equal(typeof method.authorize, "function")
+  }
   assert.equal(plugin.auth.provider, provider.id)
   assert.equal(plugin.auth.icon, provider.icon)
   assert.equal(plugin.auth.maxConcurrency, provider.maxConcurrency)
+})
+
+test("WSG 通道签名对脱敏样本复现", async () => {
+  const params = {
+    client_id: "533",
+    client_info: "app_name:ucpro`bssid:`client_identity:533`idfa:`imei:`imsi:`ip:`mac:`machine:sample`net_id:`net_type:`os:Windows`port:9001`sn:`ssid:`umid:SAMPLEUMID`utdid:SAMPLEUTDID`version:7.6.0.1089",
+    method: "cas.getServiceTicketByQrcodeToken",
+    request_id: "00000000-0000-4000-8000-000000000000",
+    token: "statestsample000000000000000",
+    v: "1.2",
+  }
+  assert.equal(uopSign(params), "3714dd51f2490f5a2c768a8b8516b11819c50656fd81")
 })
 
 test("清单首行未核实时不改写请求", async () => {
@@ -44,7 +61,7 @@ test("额度窗口的 amount 是已用量，used 是百分数", async () => {
 })
 
 test("代码不重复写渠道名、官网与登录地址", async () => {
-  for (const file of ["../index.mjs", "../src/browser-login.mjs", "../src/harness.mjs"]) {
+  for (const file of ["../index.mjs", "../src/login-page.mjs", "../src/harness.mjs"]) {
     const text = readFileSync(new URL(file, import.meta.url), "utf8")
     assert.equal(text.includes(provider.name), false, `${file} 写了渠道显示名`)
     assert.equal(text.includes(provider.website), false, `${file} 写了官网`)
