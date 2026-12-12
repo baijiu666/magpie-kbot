@@ -1,17 +1,14 @@
 import { randomUUID } from "node:crypto"
+import { ACCESS_ORIGIN, BROWSER_USER_AGENT, CLIENT_ID, PATHS } from "./config.mjs"
+import { CLIENT_VERSION } from "./manifest.mjs"
 import { uopSign } from "./signer.mjs"
 import { wsgDecrypt, wsgEncrypt } from "./wsg.mjs"
-
-const ACCESS_URL = "https://access-open.quark.cn/wsg_access"
-const CLIENT_ID = "533"
-const CLIENT_VERSION = "7.6.0.1089"
-const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
 
 export function newUtdId() {
   return `axT79${randomUUID().replace(/-/g, "").slice(0, 19)}`
 }
 
-export function clientInfo(utdid) {
+function clientInfo(utdid) {
   const fields = [
     ["app_name", "ucpro"],
     ["bssid", ""],
@@ -35,7 +32,7 @@ export function clientInfo(utdid) {
   return fields.map(([key, value]) => `${key}:${value}`).join("`")
 }
 
-export function uopQuery(params) {
+function uopQuery(params) {
   return Object.keys(params).map((key) => `${key}=${encodeURIComponent(params[key])}`).join("&")
 }
 
@@ -49,9 +46,9 @@ export async function uopAccessRequest({ method, utdid, params = {} }) {
     ...params,
   }
   const signed = { ...base, sign: uopSign(base) }
-  const response = await fetch(ACCESS_URL, {
+  const response = await fetch(`${ACCESS_ORIGIN}${PATHS.access}`, {
     method: "POST",
-    headers: { "content-type": "text/plain", "user-agent": USER_AGENT },
+    headers: { "content-type": "text/plain", "user-agent": BROWSER_USER_AGENT },
     body: wsgEncrypt(uopQuery(signed)),
   })
   const text = await response.text()

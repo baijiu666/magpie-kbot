@@ -1,13 +1,23 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { homedir } from "node:os"
+import { desktopApplicationRoots } from "./browser-runtime.mjs"
 
 const EXTENSION_STORE_ROOT = "Default/Local Extension Settings"
 const ACCOUNT_KEYS = ["nickname", "uId", "utdId", "kps_wg", "sign_wg", "vcode", "service_ticket", "uid_wsg"]
+const QUARK_DIRECTORY_NAMES = ["Quark", "quark", "Quark Browser", "QuarkBrowser"]
 
-export function localQuarkUserData(env = process.env) {
-  const local = env.LOCALAPPDATA || join(homedir(), "AppData", "Local")
-  return join(local, "Quark", "User Data")
+export function localQuarkUserData(env = process.env, platform = process.platform) {
+  const roots = desktopApplicationRoots({ platform, env })
+  const candidates = []
+  for (const root of roots) {
+    for (const directoryName of QUARK_DIRECTORY_NAMES) {
+      candidates.push(join(root, directoryName, "User Data"))
+      candidates.push(join(root, directoryName))
+    }
+  }
+  const found = candidates.find((candidatePath) => existsSync(join(candidatePath, EXTENSION_STORE_ROOT)))
+  if (found) return found
+  throw new Error(`当前平台没有找到夸克浏览器账号数据。已查找：${candidates.join("、")}`)
 }
 
 function latestField(text, name) {
@@ -19,6 +29,8 @@ function latestField(text, name) {
 }
 
 function accountFromStore(storeDir) {
+  const accounts = []
+  const seenUserIds = new Set()
   for (const entry of readdirSync(storeDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
     const dir = join(storeDir, entry.name)
@@ -29,19 +41,17 @@ function accountFromStore(storeDir) {
     let text
     try { text = readFileSync(join(dir, logFile), "utf8") } catch { continue }
     const values = Object.fromEntries(ACCOUNT_KEYS.map((key) => [key, latestField(text, key)]))
-    if (values.nickname && values.uId && values.utdId) return values
+    if (!values.nickname || !values.uId || !values.utdId) continue
+    if (seenUserIds.has(values.uId)) continue
+    seenUserIds.add(values.uId)
+    accounts.push(values)
   }
-  return null
+  return accounts
 }
 
-export function readAccount(userDataDir = localQuarkUserData()) {
-  if (!existsSync(userDataDir)) throw new Error("本机没有找到夸克浏览器数据目录")
-  const storeDir = join(userDataDir, EXTENSION_STORE_ROOT)
-  if (!existsSync(storeDir)) throw new Error("夸克浏览器数据目录缺少账号存储")
-  const values = accountFromStore(storeDir)
-  if (!values) throw new Error("夸克浏览器没有登录账号，请先登录")
+function normalizeAccount(values, userDataDir) {
   const missing = ["kps_wg", "sign_wg", "vcode"].filter((key) => !values[key])
-  if (missing.length) throw new Error(`账号凭据缺少字段：${missing.join("、")}，请在夸克浏览器重新登录`)
+  if (missing.length) throw new Error(`账号 ${values.nickname} 凭据缺少字段：${missing.join("、")}，请在夸克浏览器重新登录`)
   return {
     nickname: values.nickname,
     userId: values.uId,
@@ -53,4 +63,18 @@ export function readAccount(userDataDir = localQuarkUserData()) {
     uidWsg: values.uid_wsg || "",
     userDataDir,
   }
+}
+
+export function readAccounts(userDataDir = localQuarkUserData()) {
+  if (!existsSync(userDataDir)) throw new Error("本机没有找到夸克浏览器数据目录")
+  const storeDir = join(userDataDir, EXTENSION_STORE_ROOT)
+  if (!existsSync(storeDir)) throw new Error("夸克浏览器数据目录缺少账号存储")
+  const accounts = accountFromStore(storeDir).map((values) => normalizeAccount(values, userDataDir))
+  if (!accounts.length) throw new Error("夸克浏览器没有登录账号，请先登录")
+  return accounts
+}
+
+export function readAccount(userDataDir = localQuarkUserData()) {
+  const accounts = readAccounts(userDataDir)
+  return accounts[0]
 }

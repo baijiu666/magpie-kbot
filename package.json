@@ -1,7 +1,7 @@
 {
   "name": "magpie-kbot",
-  "version": "0.2.0",
-  "description": "Magpie provider for Quark Kbot over pure HTTP: QR sign-in, local Quark profile import, signed harness chat, model catalog and credit usage.",
+  "version": "0.3.6",
+  "description": "Magpie provider for Quark Kbot over pure HTTP: QR sign-in, local Quark profile import, signed harness chat, live model catalog and credit usage.",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",
@@ -39,17 +39,19 @@
         "subscription": {
           "hasSubscription": true,
           "plans": [
-            "体验版"
+            "免费用户"
           ],
           "billing": "credits",
-          "source": "agent-member.quark.cn 额度接口返回 member_name / member_type"
+          "source": "agent-member.quark.cn /1/right/credit/usage 返回 member_name / member_type"
         },
         "systemPrompt": {
           "firstLine": "",
           "source": "未核实。页面 UI 只有产品自称，未找到官方 system prompt；禁止编造首行"
         },
         "api": "https://browser-agent-api.quark.cn/v1",
-        "memberApi": "https://agent-member.quark.cn"
+        "member": "https://agent-member.quark.cn",
+        "login": "https://uop.quark.cn",
+        "clientVersion": "7.6.0.1089"
       }
     }
   },

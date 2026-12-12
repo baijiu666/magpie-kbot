@@ -1,12 +1,12 @@
 import { createServer } from "node:http"
 import { readFileSync } from "node:fs"
-import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { openBrowserWindow } from "./browser-runtime.mjs"
 import { newUtdId, uopAccessRequest } from "./uop.mjs"
+import { CLIENT_ID, LOGIN_ORIGIN, PATHS, QR_ORIGIN } from "./config.mjs"
 
 const QR_LIB = readFileSync(new URL("./vendor/qrcode.js", import.meta.url), "utf8")
-const BASE_URI = "https://uop.quark.cn/cas/"
-const CLIENT_ID = "533"
+const BASE_URI = `${LOGIN_ORIGIN}${PATHS.casBase}`
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36"
 const UTDID = newUtdId()
 
@@ -16,7 +16,7 @@ function post(path, body) {
     headers: {
       "content-type": "application/x-www-form-urlencoded",
       "user-agent": USER_AGENT,
-      referer: `${BASE_URI}custom/login?custom_login_type=mobile&client_id=${CLIENT_ID}&display=pc`,
+      referer: `${BASE_URI}${PATHS.casLoginPage}`,
     },
     body: new URLSearchParams(body).toString(),
   }).then((response) => response.json())
@@ -27,7 +27,7 @@ function sendLoginSms(phone) {
 }
 
 function commitLogin({ phone, smsCode }) {
-  return post("custom/login/commit?custom_login_type=mobile", {
+  return post(PATHS.casCommit, {
     display: "pc",
     client_id: CLIENT_ID,
     change_uid: "0",
@@ -44,7 +44,7 @@ function commitLogin({ phone, smsCode }) {
 }
 
 async function qrToken() {
-  const response = await fetch(`https://uop.quark.cn/cas/ajax/getTokenForQrcodeLogin?client_id=${CLIENT_ID}`, { headers: { "user-agent": USER_AGENT } })
+  const response = await fetch(`${LOGIN_ORIGIN}${PATHS.qrToken}?client_id=${CLIENT_ID}`, { headers: { "user-agent": USER_AGENT } })
   const json = await response.json()
   const token = json?.data?.members?.token
   if (!token) throw new Error(json?.message || "获取二维码失败")
@@ -57,11 +57,11 @@ async function qrToken() {
     uc_biz_str: "S:custom|OPT:SAREA@0|OPT:IMMERSIVE@1|OPT:BACK_BTN_STYLE@0",
     platform: "win",
   })
-  return { token, qr: `https://su.quark.cn/8_iWD15?${query}`, jar }
+  return { token, qr: `${QR_ORIGIN}${PATHS.qrImage}?${query}`, jar }
 }
 
 function qrPoll(token, jar) {
-  return fetch(`https://uop.quark.cn/cas/ajax/getServiceTicketByQrcodeToken?token=${encodeURIComponent(token)}&client_id=${CLIENT_ID}`, {
+  return fetch(`${LOGIN_ORIGIN}${PATHS.qrTicket}?token=${encodeURIComponent(token)}&client_id=${CLIENT_ID}`, {
     headers: { "user-agent": USER_AGENT, cookie: jar },
   }).then((response) => response.json())
 }
@@ -316,9 +316,7 @@ export function startLoginPage({ timeoutMs = 5 * 60_000, open = true, onReady } 
     server.listen(0, "127.0.0.1", () => {
       const pageUrl = `http://127.0.0.1:${server.address().port}/`
       onReady?.(pageUrl)
-      if (open && process.platform === "win32") {
-        spawn("cmd", ["/c", "start", "", pageUrl], { detached: true, stdio: "ignore" }).unref()
-      }
+      if (open) openBrowserWindow(pageUrl)
       timer = setTimeout(() => finish(new Error("等待登录超时")), timeoutMs)
     })
     server.on("error", (error) => finish(error))

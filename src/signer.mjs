@@ -3,10 +3,8 @@ import { createHmac } from "node:crypto"
 export const KBOT_SECRET = "64b6dab569294b3e99ad04e140b66302"
 export const SECURE_NO_HEX = "3714"
 export const UOP_SALT = "cti30uk26JyjgDQI"
-export const HARNESS_CHAT_PATH = "/harness/chat/completions"
-export const HARNESS_MODELS_PATH = "/harness/models"
 
-export function uopSignatureText(params) {
+function uopSignatureText(params) {
   return Object.keys(params).sort().map((key) => `${key}=${params[key]}`).join("") + UOP_SALT
 }
 
@@ -15,11 +13,11 @@ export function uopSign(params) {
   return `${SECURE_NO_HEX}${digest}`
 }
 
-export function signatureText({ method, path, ut, bizId, reqId, bodyText }) {
+function signatureText({ method, path, ut, bizId, reqId, bodyText }) {
   return `${String(method).toUpperCase()}:${path}:${ut}:${bizId}:${reqId}:${bodyText ?? ""}`
 }
 
-export function signText(text, timestamp) {
+function signText(text, timestamp) {
   const digest = createHmac("sha1", KBOT_SECRET).update(`${text}${timestamp}`, "utf8").digest("hex")
   return `${SECURE_NO_HEX}${digest}`
 }
